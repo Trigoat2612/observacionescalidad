@@ -1,8 +1,6 @@
-import { timingSafeEqual, createHash } from 'node:crypto';
 import { neon } from '@neondatabase/serverless';
 import { model } from '../lib/model.js';
 import template from '../lib/template.js';
-const hash = value => createHash('sha256').update(value).digest();
 export default async function handler(req,res) {
   res.setHeader('Cache-Control','private, no-store, max-age=0');
   res.setHeader('X-Content-Type-Options','nosniff');
@@ -11,14 +9,10 @@ export default async function handler(req,res) {
   res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
   res.setHeader('X-Robots-Tag','noindex, nofollow, noarchive');
   if(req.method!=='GET') {res.setHeader('Allow','GET');return res.status(405).send('Método no permitido');}
-  const key=process.env.DASHBOARD_ACCESS_KEY;
-  if(!key||key.length<24||!process.env.DATABASE_URL)return res.status(503).send('Dashboard no configurado.');
-  const expected='Basic '+Buffer.from('trigo:'+key,'utf8').toString('base64');
-  const actual=String(req.headers.authorization||'');
-  if(!timingSafeEqual(hash(actual),hash(expected))) {
-    res.setHeader('WWW-Authenticate','Basic realm="Observaciones calidad", charset="UTF-8"');
-    return res.status(401).send('Acceso restringido.');
-  }
+  // Enable only AFTER applying Vercel Authentication / All Deployments.
+  // This flag is an operator confirmation, not a credential or authentication check.
+  if(process.env.DASHBOARD_PROTECTION !== 'vercel' || !process.env.DATABASE_URL)
+    return res.status(503).send('Dashboard no configurado: active Vercel Authentication para todos los despliegues y configure la conexión a Neon.');
   try {
     const sql=neon(process.env.DATABASE_URL);
     const [row]=await sql`SELECT payload FROM observaciones_web.snapshot`;
